@@ -235,7 +235,7 @@ test('generation rejects incomplete star after repair instead of appending missi
   } finally { gemini.generateGeminiJson = original; }
 });
 
-test('API rejects missing image before quota and releases quota after failed generation', async () => {
+test('admin explanation API rejects missing images and failed generation without consuming quota', async () => {
   const express = require('express');
   const { prisma } = require('../dist/lib/prisma');
   const metadata = require('../dist/lib/examQuestionMeta');
@@ -245,7 +245,7 @@ test('API rejects missing image before quota and releases quota after failed gen
   let image = false;
   let claims = 0;
   let releases = 0;
-  prisma.userAccount.findUnique = async () => ({ role: 'USER', exam_enabled: false });
+  prisma.userAccount.findUnique = async () => ({ id: 123n, username: 'admin', role: 'ADMIN', exam_enabled: true });
   prisma.$queryRaw = async () => [{ exam_id: 'test' }];
   prisma.$queryRawUnsafe = async () => [];
   prisma.$executeRawUnsafe = async (sql, ...args) => {
@@ -263,15 +263,15 @@ test('API rejects missing image before quota and releases quota after failed gen
   const app = express(); app.use(express.json()); app.use('/exam', createExamRouter());
   const server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
-  const send = (route, part) => fetch(`http://127.0.0.1:${server.address().port}/exam/${route}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: 123, level: 'N2', examId: 'test', part, sectionIndex: 0, questionIndex: 0, questionIndexes: [0] }) });
+  const send = (route, part) => fetch(`http://127.0.0.1:${server.address().port}/exam/${route}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${require('../dist/lib/authToken').signAuthToken({ userId: 123 })}` }, body: JSON.stringify({ userId: 123, level: 'N2', examId: 'test', part, sectionIndex: 0, questionIndex: 0, questionIndexes: [0] }) });
   try {
     for (const [route, part] of [['question-explanation', 1], ['passage-explanation', 2]]) {
       assert.equal((await send(route, part)).status, 502);
     }
-    assert.equal(claims, 2); assert.equal(releases, 2);
+    assert.equal(claims, 0); assert.equal(releases, 0);
     image = true;
     for (const [route, part] of [['question-explanation', 1], ['passage-explanation', 2]]) assert.equal((await send(route, part)).status, 422);
-    assert.equal(claims, 2, 'No quota charge for incomplete source');
+    assert.equal(claims, 0, 'Admin requests do not consume generation quota');
   } finally {
     await new Promise(resolve => server.close(resolve));
     [prisma.userAccount.findUnique, prisma.$queryRaw, prisma.$queryRawUnsafe, prisma.$executeRawUnsafe, prisma.jlptExam.findFirst, metadata.getExamQuestionMeta, readings.getOrCreateQuestionReadingCache, explanations.generateExamQuestionExplanation, explanations.generatePassageExplanation] = originals;

@@ -134,6 +134,15 @@ const JLPT_MAX_SCORE_PER_SECTION = 60;
 
 export function createExamRouter() {
   const router = Router();
+  // Restrict the entire exam workspace, including study, practice and cached explanations.
+  router.use(async (req, _res, next) => {
+    try {
+      await requireAdmin(req);
+      next();
+    } catch (error) {
+      next(error);
+    }
+  });
   router.use('/study', createExamStudyRouter());
 
   router.post('/verify-code', async (req: Request, res: Response) => {

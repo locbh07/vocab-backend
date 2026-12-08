@@ -1,6 +1,6 @@
 # N2 study catalog
 
-`GET /exam/study/n2` (also `/api/exam/study/n2`) requires an existing authenticated
+`GET /exam/study/n2` (also `/api/exam/study/n2`) requires an authenticated ADMIN
 account and inherits exam API Shield, rate limiting, private/no-store and negotiated
 content encryption. Query: category=vocabulary|kanji|grammar|traps, page=1,
 q (max 80 characters), supplemental=1 and basic=1. Pages contain at most 30 items.
@@ -37,3 +37,7 @@ page labels readings as awaiting editorial review while the external AI work run
 
 Validation: build, `node --test tests/exam-study.test.cjs`; frontend browser QA uses
 synthetic responses without production writes.
+
+All `/exam/*` and `/api/exam/*` endpoints require a bearer token for an admin account.
+Anonymous requests receive 401; non-admin accounts receive 403, including premium accounts.
+The frontend hides the exam workspace links and guards direct exam URLs with AdminRoute.
