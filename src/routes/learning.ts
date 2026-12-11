@@ -371,8 +371,8 @@ export function createLearningRouter() {
     // The optional limit lets interactive clients fetch a bounded working set while
     // preserving the legacy unbounded response for existing API consumers.
     const dueRowsPromise = limit
-      ? prisma.$queryRaw<Array<{ vocab_id: bigint }>>`
-          SELECT vocab_id
+      ? prisma.$queryRaw<Array<{ vocab_id: bigint; stage: number }>>`
+          SELECT vocab_id, stage
           FROM user_vocab_progress
           WHERE user_id = ${BigInt(userId)}
             AND is_mastered = 0
@@ -380,8 +380,8 @@ export function createLearningRouter() {
           ORDER BY next_review_date ASC
           LIMIT ${limit}
         `
-      : prisma.$queryRaw<Array<{ vocab_id: bigint }>>`
-          SELECT vocab_id
+      : prisma.$queryRaw<Array<{ vocab_id: bigint; stage: number }>>`
+          SELECT vocab_id, stage
           FROM user_vocab_progress
           WHERE user_id = ${BigInt(userId)}
             AND is_mastered = 0
@@ -406,7 +406,12 @@ export function createLearningRouter() {
         : []);
     }
     const words = await prisma.vocabulary.findMany({ where: { id: { in: ids } } });
-    const translatedWords = await overlayVocabularyTranslations(words, language);
+    const stages = new Map(dueRows.map((row) => [String(row.vocab_id), Number(row.stage) || 0]));
+    const translatedWords = (await overlayVocabularyTranslations(words, language)).map((word) => ({
+      ...word,
+      reviewStage: stages.get(String(word.id)) || 0,
+      correctReviewsRemaining: Math.max(0, 5 - (stages.get(String(word.id)) || 0)),
+    }));
     return res.json(includeMeta
       ? {
           items: translatedWords,
